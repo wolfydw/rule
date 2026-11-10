@@ -3,8 +3,8 @@
 # REPO: https://github.com/wolfydw/
 # https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main/myproxy.list
 
-# ACA订阅链接
-DOMAIN-SUFFIX,acaisbest.com
+# 论坛
+DOMAIN-SUFFIX,nodeseek.com
 
 # 中转站
 DOMAIN-SUFFIX,luciferai.cc
