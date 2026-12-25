@@ -2,101 +2,76 @@ name: Update Rule and Proxy
 
 on:
   push:
-    branches:
-      - main  # 根据你的分支名称调整
-  workflow_dispatch: # 手动触发
+    branches: [main]
+    paths:
+      - mydirect.list
+      - myproxy.list
+      - emby.list
+      - AppleIntelligence.list
+      - .github/workflows/update_rule.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-rule-and-proxy-main
+  cancel-in-progress: false
 
 jobs:
   update-rule-and-proxy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v2
+      - uses: actions/checkout@v6
+        with:
+          ref: main
 
-    - name: Fetch mydirect.list content
-      run: |
-        curl -o mydirect.list https://raw.githubusercontent.com/wolfydw/rule/main/mydirect.list
+      - name: Generate and sync Clash rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --local user.name "github-actions[bot]"
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          rules=(mydirect myproxy emby AppleIntelligence)
+          cdn='https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main'
 
-    - name: Fetch myproxy.list content
-      run: |
-        curl -o myproxy.list https://raw.githubusercontent.com/wolfydw/rule/main/myproxy.list
+          # Always regenerate from one snapshot. Never force-push over new work.
+          for attempt in 1 2 3; do
+            base=$(git rev-parse HEAD)
+            mkdir -p clash
+            for name in "${rules[@]}"; do
+              src="$name.list"
+              out="clash/$name.txt"
+              if [[ ! -s "$src" ]]; then
+                echo "::error::Missing or empty source: $src"
+                exit 1
+              fi
+              {
+                echo 'payload:'
+                sed -e '/^$/d' -e '/^#/!s/^/  - /' \
+                    -e "s|$cdn/$src|$cdn/$out|" "$src"
+              } > "$out"
+              git add -- "$out"
+            done
 
-    - name: Fetch emby.list content
-      run: |
-        curl -o emby.list https://raw.githubusercontent.com/wolfydw/rule/main/emby.list
+            if git diff --cached --quiet; then
+              echo "No changes to commit."
+              exit 0
+            fi
 
-    - name: Fetch AppleIntelligence.list content
-      run: |
-        curl -o AppleIntelligence.list https://raw.githubusercontent.com/wolfydw/rule/main/AppleIntelligence.list
+            git commit -m "Update clash rules from source lists with formatting"
+            if git push origin HEAD:refs/heads/main; then
+              exit 0
+            fi
 
-    - name: Format and update clash mydirect.txt
-      run: |
-        mkdir -p clash
-        echo "payload:" > clash/mydirect.txt
-        sed 's/^/  - /' mydirect.list | sed 's/^  - #/#/' >> clash/mydirect.txt
-        # 替换作者信息中的 "-" 符号
-        sed -i 's/^  - # AUTHOR:/  # AUTHOR:/' clash/mydirect.txt
-        sed -i 's/^  - # REPO:/  # REPO:/' clash/mydirect.txt
-        sed -i 's/^  - # https/  # https/' clash/mydirect.txt
-        # 替换 https 链接为新路径
-        sed -i 's|https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main/mydirect.list|https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main/clash/mydirect.txt|' clash/mydirect.txt
-        # 移除空行前的 "- "
-        sed -i '/^  - $/d' clash/mydirect.txt
-
-    - name: Format and update clash myproxy.txt
-      run: |
-        echo "payload:" > clash/myproxy.txt
-        sed 's/^/  - /' myproxy.list | sed 's/^  - #/#/' >> clash/myproxy.txt
-        # 替换作者信息中的 "-" 符号
-        sed -i 's/^  - # AUTHOR:/  # AUTHOR:/' clash/myproxy.txt
-        sed -i 's/^  - # REPO:/  # REPO:/' clash/myproxy.txt
-        sed -i 's/^  - # https/  # https/' clash/myproxy.txt
-        # 替换 https 链接为新路径
-        sed -i 's|https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main/myproxy.list|https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main/clash/myproxy.txt|' clash/myproxy.txt
-        # 移除空行前的 "- "
-        sed -i '/^  - $/d' clash/myproxy.txt
-
-    - name: Format and update clash emby.txt
-      run: |
-        echo "payload:" > clash/emby.txt
-        sed 's/^/  - /' emby.list | sed 's/^  - #/#/' >> clash/emby.txt
-        # 替换作者信息中的 "-" 符号
-        sed -i 's/^  - # AUTHOR:/  # AUTHOR:/' clash/emby.txt
-        sed -i 's/^  - # REPO:/  # REPO:/' clash/emby.txt
-        sed -i 's/^  - # https/  # https/' clash/emby.txt
-        # 替换 https 链接为新路径
-        sed -i 's|https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main/emby.list|https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main/clash/emby.txt|' clash/emby.txt
-        # 移除空行前的 "- "
-        sed -i '/^  - $/d' clash/emby.txt
-
-    - name: Format and update clash AppleIntelligence.txt
-      run: |
-        echo "payload:" > clash/AppleIntelligence.txt
-        sed 's/^/  - /' AppleIntelligence.list | sed 's/^  - #/#/' >> clash/AppleIntelligence.txt
-        # 替换作者信息中的 "-" 符号
-        sed -i 's/^  - # AUTHOR:/  # AUTHOR:/' clash/AppleIntelligence.txt
-        sed -i 's/^  - # REPO:/  # REPO:/' clash/AppleIntelligence.txt
-        sed -i 's/^  - # https/  # https/' clash/AppleIntelligence.txt
-        # 替换 https 链接为新路径
-        sed -i 's|https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main/AppleIntelligence.list|https://cdn.jsdelivr.net/gh/wolfydw/rule@refs/heads/main/clash/AppleIntelligence.txt|' clash/AppleIntelligence.txt
-        # 移除空行前的 "- "
-        sed -i '/^  - $/d' clash/AppleIntelligence.txt
-
-    - name: Commit changes
-      run: |
-        git config --local user.name "github-actions[bot]"
-        git config --local user.email "github-actions[bot]@users.noreply.github.com"
-
-        git add clash/mydirect.txt clash/myproxy.txt clash/emby.txt clash/AppleIntelligence.txt
-
-        # 如果没有改动，避免 git commit 报错退出
-        if git diff --cached --quiet; then
-          echo "No changes to commit."
-          exit 0
-        fi
-
-        git commit -m "Update clash rules from source lists with formatting"
-        git push
-      env:
-        TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            # Retry only if main moved. Discard only this runner's generated commit.
+            git fetch --no-tags origin refs/heads/main
+            latest=$(git rev-parse FETCH_HEAD)
+            if [[ "$latest" == "$base" || "$attempt" == 3 ]]; then
+              echo "::error::Could not sync main on attempt $attempt."
+              exit 1
+            fi
+            echo "main changed. Regenerating from $latest."
+            git reset --hard "$latest"
+          done
